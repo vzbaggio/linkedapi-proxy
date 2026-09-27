@@ -12,7 +12,19 @@
     "test:watch": "vitest",
     "cf-typegen": "wrangler types",
     "key:issue": "node scripts/keys.ts issue",
-    "key:revoke": "node scripts/keys.ts revoke"
+    "key:revoke": "node scripts/keys.ts revoke",
+    "connect:link": "node scripts/connect.ts link",
+    "connect:reconnect": "node scripts/connect.ts reconnect",
+    "tenant:create": "node scripts/tenants.ts create",
+    "tenant:list": "node scripts/tenants.ts list",
+    "account:link": "node scripts/tenants.ts link-account",
+    "prova:chave": "node scripts/prova.ts",
+    "deploy:setup": "node scripts/setup-deploy.ts",
+    "billing:subscribe": "node scripts/billing.ts subscribe",
+    "billing:status": "node scripts/billing.ts status",
+    "webhook:register": "node scripts/webhooks.ts",
+    "portal:link": "node scripts/portal.ts link",
+    "smoke": "bash scripts/smoke-golive.sh"
   },
   "dependencies": {
     "hono": "^4.6.0"

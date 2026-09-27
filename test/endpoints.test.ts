@@ -58,6 +58,7 @@ vi.mock('../src/lib/unipile', () => ({
 import app from '../src/index';
 import { sendInvitation, listChats } from '../src/lib/unipile';
 import { memoryKV } from './helpers';
+import { accountIdPublico } from '../src/lib/contas';
 
 const env = {
   ENVIRONMENT: 'test',
@@ -110,15 +111,16 @@ describe('POST /v1/invitations', () => {
     expect(sendInvitation).not.toHaveBeenCalled();
   });
 
-  it('ignora account_id do corpo: usa o do tenant, nunca o de B', async () => {
-    const res = await postInvite(KEY_A, {
-      provider_id: 'p1',
-      account_id: ACCT_B, // tentativa de convidar pela conta de B
-    });
-    expect(res.status).toBe(200);
-    const accountUsed = vi.mocked(sendInvitation).mock.calls.at(-1)?.[2];
-    expect(accountUsed).toBe(ACCT_A);
-    expect(accountUsed).not.toBe(ACCT_B);
+  it('account_id de B no corpo: 404 e o convite nao sai por conta nenhuma', async () => {
+    vi.mocked(sendInvitation).mockClear();
+    // F2.42: account_id que nao e do grupo da chave nao e ignorado em
+    // silencio (o cliente acharia que agiu pela conta que pediu): e 404.
+    for (const alheio of [ACCT_B, await accountIdPublico('tB')]) {
+      const res = await postInvite(KEY_A, { provider_id: 'p1', account_id: alheio });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'account_not_found' });
+    }
+    expect(sendInvitation).not.toHaveBeenCalled();
   });
 });
 
@@ -134,11 +136,26 @@ describe('GET /v1/chats', () => {
     expect(accountUsed).toBe(ACCT_B);
   });
 
-  it('repassa so paginacao (limit/cursor), account_id sempre do tenant', async () => {
-    const res = await getChats(KEY_A, '?limit=10&cursor=abc');
+  it('repassa so paginacao, e o cursor vai para a origem com a conta do TENANT', async () => {
+    // O cursor da origem carrega o account_id dentro, e a origem obedece a ele
+    // antes do query string: sem reescrever, um cursor forjado leria a conta de
+    // outro tenant (achado E2E de 2026-09-13).
+    const forjado = 'eyJhY2NvdW50X2lkIjogWyJjb250YS1kZS1PVVRSTyJdLCAibGltaXQiOiAyLCAiY3Vyc29yIjogeyJsYXN0X2lkIjogIngifX0=';
+    const res = await getChats(KEY_A, `?limit=10&cursor=${forjado}`);
     expect(res.status).toBe(200);
     const [, accountUsed, opts] = vi.mocked(listChats).mock.calls.at(-1) ?? [];
     expect(accountUsed).toBe(ACCT_A);
-    expect(opts).toEqual({ limit: '10', cursor: 'abc' });
+    expect(opts?.limit).toBe('10');
+    const enviado = JSON.parse(atob(String(opts?.cursor)));
+    expect(enviado.account_id).toEqual([ACCT_A]);
+    expect(enviado.cursor).toEqual({ last_id: 'x' });
+  });
+
+  it('cursor ilegivel nao vira requisicao: 400 e a origem nem e chamada', async () => {
+    vi.mocked(listChats).mockClear();
+    const res = await getChats(KEY_A, '?cursor=nao-e-base64-de-json');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_cursor' });
+    expect(listChats).not.toHaveBeenCalled();
   });
 });
